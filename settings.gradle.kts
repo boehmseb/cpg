@@ -53,6 +53,10 @@ val enableJVMFrontend: Boolean by extra {
     val enableJVMFrontend: String? by settings
     enableJVMFrontend.toBoolean()
 }
+val enableKotlinFrontend: Boolean by extra {
+    val enableKotlinFrontend: String? by settings
+    enableKotlinFrontend.toBoolean()
+}
 val enableINIFrontend: Boolean by extra {
     val enableINIFrontend: String? by settings
     enableINIFrontend.toBoolean()
@@ -82,6 +86,7 @@ if (enableRustFrontend) include(":cpg-language-rust")
 if (enableTypeScriptFrontend) include(":cpg-language-typescript")
 if (enableRubyFrontend) include(":cpg-language-ruby")
 if (enableJVMFrontend) include(":cpg-language-jvm")
+if (enableKotlinFrontend) include(":cpg-language-kotlin")
 if (enableINIFrontend) include(":cpg-language-ini")
 if (enableAIModule) include(":cpg-ai")
 if (enableCodyzeConsole) include(":codyze-console")

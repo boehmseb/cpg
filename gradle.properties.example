@@ -9,6 +9,7 @@ enableLLVMFrontend=true
 enableTypeScriptFrontend=true
 enableRubyFrontend=true
 enableJVMFrontend=true
+enableKotlinFrontend=true
 enableINIFrontend=true
 enableRustFrontend=true
 enableAIModule=true

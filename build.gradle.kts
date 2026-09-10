@@ -129,6 +129,12 @@ val enableJVMFrontend: Boolean by extra {
 }
 project.logger.lifecycle("JVM frontend is ${if (enableJVMFrontend) "enabled" else "disabled"}")
 
+val enableKotlinFrontend: Boolean by extra {
+    val enableKotlinFrontend: String? by project
+    enableKotlinFrontend.toBoolean()
+}
+project.logger.lifecycle("Kotlin frontend is ${if (enableKotlinFrontend) "enabled" else "disabled"}")
+
 val enableINIFrontend: Boolean by extra {
     val enableINIFrontend: String? by project
     enableINIFrontend.toBoolean()

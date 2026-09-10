@@ -62,6 +62,8 @@ answerRuby=$(ask "Do you want to enable the Ruby frontend? (currently $(getPrope
 setProperty "enableRubyFrontend" $answerRuby
 answerJVM=$(ask "Do you want to enable the JVM frontend? (currently $(getProperty "enableJVMFrontend"))")
 setProperty "enableJVMFrontend" $answerJVM
+answerKotlin=$(ask "Do you want to enable the Kotlin frontend? (currently $(getProperty "enableKotlinFrontend"))")
+setProperty "enableKotlinFrontend" $answerKotlin
 answerINI=$(ask "Do you want to enable the INI frontend? (currently $(getProperty "enableINIFrontend"))")
 setProperty "enableINIFrontend" $answerINI
 answerCodyzeConsole=$(ask "Do you want to enable codyze-console? (currently $(getProperty "enableCodyzeConsole"))")

@@ -12,6 +12,7 @@ val enableTypeScriptFrontend: Boolean by rootProject.extra
 val enableRubyFrontend: Boolean by rootProject.extra
 val enableRustFrontend: Boolean by rootProject.extra
 val enableJVMFrontend: Boolean by rootProject.extra
+val enableKotlinFrontend: Boolean by rootProject.extra
 val enableINIFrontend: Boolean by rootProject.extra
 
 dependencies {
@@ -20,6 +21,9 @@ dependencies {
     }
     if (enableJVMFrontend) {
         implementation(project(":cpg-language-jvm"))
+    }
+    if (enableKotlinFrontend) {
+        implementation(project(":cpg-language-kotlin"))
     }
     if (enableCXXFrontend) {
         implementation(project(":cpg-language-cxx"))
