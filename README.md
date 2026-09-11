@@ -137,7 +137,7 @@ The current state of languages is:
 | INI                      | cpg-language-ini                      | [main](https://github.com/Fraunhofer-AISEC/cpg)                         | `maintained`   |
 | Rust                     | cpg-language-rust                     | [main](https://github.com/Fraunhofer-AISEC/cpg)                         | `maintained`   |
 | JVM (Bytecode)           | cpg-language-jvm                      | [main](https://github.com/Fraunhofer-AISEC/cpg)                         | `incubating`   |
-| Kotlin (Source)          | cpg-language-kotlin                   | [main](https://github.com/Fraunhofer-AISEC/cpg)                         | `experimental` |
+| Kotlin (Source)          | cpg-language-kotlin                   | [main](https://github.com/boehmseb/cpg/tree/kotlin-support)             | `experimental` |
 | LLVM                     | cpg-language-llvm                     | [main](https://github.com/Fraunhofer-AISEC/cpg)                         | `incubating`   |
 | TypeScript/JavaScript    | cpg-language-typescript               | [main](https://github.com/Fraunhofer-AISEC/cpg)                         | `experimental` |
 | Ruby                     | cpg-language-ruby                     | [main](https://github.com/Fraunhofer-AISEC/cpg)                         | `experimental` |
