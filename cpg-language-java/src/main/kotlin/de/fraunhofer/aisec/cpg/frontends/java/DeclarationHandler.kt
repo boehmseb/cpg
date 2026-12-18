@@ -300,8 +300,6 @@ open class DeclarationHandler(lang: JavaLanguageFrontend) :
             } ?: listOf(),
         )
 
-        processImportDeclarations(recordDeclaration)
-
         frontend.scopeManager.enterScope(recordDeclaration)
         processRecordMembers(classInterDecl, recordDeclaration)
         frontend.scopeManager.leaveScope(recordDeclaration)
@@ -408,14 +406,17 @@ open class DeclarationHandler(lang: JavaLanguageFrontend) :
         val superTypes = enumDecl.implementedTypes.map { frontend.getTypeAsGoodAsPossible(it) }
         enumDeclaration.superClasses.addAll(superTypes)
 
-        processImportDeclarations(enumDeclaration)
-
         frontend.scopeManager.enterScope(enumDeclaration)
 
         processRecordMembers(enumDecl, enumDeclaration)
 
         val entries = enumDecl.entries.mapNotNull { handle(it) as EnumConstant? }
-        entries.forEach { it.type = this.objectType(enumDeclaration.name) }
+        entries.forEach {
+            it.type = this.objectType(enumDeclaration.name)
+            // Add the constant to the scope of the enum, so that we can resolve it (e.g., in
+            // `MyEnum.CONSTANT`)
+            frontend.scopeManager.addDeclaration(it)
+        }
         enumDeclaration.entries = entries.toMutableList()
 
         frontend.scopeManager.leaveScope(enumDeclaration)
@@ -468,12 +469,11 @@ open class DeclarationHandler(lang: JavaLanguageFrontend) :
                     frontend.scopeManager.addDeclaration(c)
                     recordDeclaration.constructors += c
                 }
-                is ClassOrInterfaceDeclaration -> {
-                    val cls = handle(decl) as Record
-                    frontend.scopeManager.addDeclaration(cls)
-                    recordDeclaration.records += cls
-                }
-                is EnumDeclaration -> {
+                // RecordDeclaration is not a ClassOrInterfaceDeclaration but a sibling of it (both
+                // are TypeDeclarations), so nested records need to be listed explicitly
+                is ClassOrInterfaceDeclaration,
+                is EnumDeclaration,
+                is RecordDeclaration -> {
                     val cls = handle(decl) as Record
                     frontend.scopeManager.addDeclaration(cls)
                     recordDeclaration.records += cls
@@ -509,24 +509,6 @@ open class DeclarationHandler(lang: JavaLanguageFrontend) :
                 .implicit(recordDeclaration.name.localName)
         }
         frontend.processAnnotations(recordDeclaration, typeDecl)
-    }
-
-    private fun processImportDeclarations(recordDeclaration: Record) {
-        val allImports =
-            frontend.context
-                ?.imports
-                ?.map {
-                    var iName: String = it.nameAsString
-                    // we need to ensure that x.* imports really preserve the asterisk!
-                    if (it.isAsterisk && !iName.endsWith(".*")) {
-                        iName += ".*"
-                    }
-                    Pair(it, iName)
-                }
-                ?.groupBy({ it.first.isStatic }, { it.second })
-
-        recordDeclaration.staticImportStatements = allImports?.get(true) ?: listOf()
-        recordDeclaration.importStatements = allImports?.get(false) ?: listOf()
     }
 
     /* Not so sure about the place of Annotations in the CPG currently */

@@ -26,12 +26,19 @@
 package de.fraunhofer.aisec.cpg.frontends.java
 
 import com.fasterxml.jackson.annotation.JsonIgnore
+import com.github.javaparser.symbolsolver.resolution.typesolvers.CombinedTypeSolver
+import com.github.javaparser.symbolsolver.resolution.typesolvers.JarTypeSolver
+import com.github.javaparser.symbolsolver.resolution.typesolvers.JavaParserTypeSolver
+import com.github.javaparser.symbolsolver.resolution.typesolvers.ReflectionTypeSolver
+import de.fraunhofer.aisec.cpg.TranslationConfiguration
+import de.fraunhofer.aisec.cpg.TranslationContext
 import de.fraunhofer.aisec.cpg.frontends.*
+import de.fraunhofer.aisec.cpg.graph.Component
 import de.fraunhofer.aisec.cpg.graph.Visibility
 import de.fraunhofer.aisec.cpg.graph.declarations.Declaration
 import de.fraunhofer.aisec.cpg.graph.declarations.Function
+import de.fraunhofer.aisec.cpg.graph.declarations.Import
 import de.fraunhofer.aisec.cpg.graph.declarations.Record
-import de.fraunhofer.aisec.cpg.graph.declarations.ValueDeclaration
 import de.fraunhofer.aisec.cpg.graph.declarations.Variable
 import de.fraunhofer.aisec.cpg.graph.expressions.BinaryOperator
 import de.fraunhofer.aisec.cpg.graph.expressions.Call
@@ -42,8 +49,12 @@ import de.fraunhofer.aisec.cpg.graph.scopes.NamespaceScope
 import de.fraunhofer.aisec.cpg.graph.scopes.RecordScope
 import de.fraunhofer.aisec.cpg.graph.scopes.Scope
 import de.fraunhofer.aisec.cpg.graph.types.*
+import de.fraunhofer.aisec.cpg.helpers.CommonPath
 import de.fraunhofer.aisec.cpg.passes.SymbolResolver
 import de.fraunhofer.aisec.cpg.persistence.DoNotPersist
+import java.io.IOException
+import java.nio.file.Path
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.KClass
 
 /** The Java access modifier keywords, used to control member visibility. */
@@ -65,12 +76,87 @@ open class JavaLanguage :
     HasShortCircuitOperators,
     HasFunctionOverloading,
     HasImplicitReceiver,
-    HasVisibilityModifiers {
+    HasVisibilityModifiers,
+    HasImportsFromRecords {
     override val fileExtensions = listOf("java")
     override val namespaceDelimiter = "."
     @DoNotPersist
     override val frontend: KClass<out JavaLanguageFrontend> = JavaLanguageFrontend::class
     override val superClassKeyword = "super"
+
+    /**
+     * The JavaParser type solvers shared by all [JavaLanguageFrontend] instances of this language,
+     * keyed by the source roots and jars they resolve against. Since a frontend is created per
+     * file, sharing the solver lets JavaParser re-use its caches across files instead of parsing
+     * every referenced file over and over again.
+     *
+     * JavaParser's solvers are not thread-safe, so they are only shared if the frontends run
+     * sequentially (see [typeSolverFor]).
+     */
+    @DoNotPersist
+    @JsonIgnore
+    private val typeSolvers = ConcurrentHashMap<Pair<List<Path>, List<Path>>, CombinedTypeSolver>()
+
+    /**
+     * Returns the JavaParser type solver for the [component] (by default, the current component of
+     * [ctx]). It resolves against the JDK, the top-level of the component as well as the additional
+     * source roots and jars of the [JavaFrontendConfiguration].
+     *
+     * The solver is shared between all callers with the same source roots and jars, unless the
+     * frontends run in parallel ([TranslationConfiguration.useParallelFrontends]): JavaParser's
+     * solvers and their caches are not thread-safe, so each caller then gets its own solver.
+     */
+    internal fun typeSolverFor(
+        ctx: TranslationContext,
+        component: Component? = ctx.currentComponent,
+    ): CombinedTypeSolver {
+        val config = ctx.config
+        var root = component?.let { config.topLevels[it.name.localName] }
+        if (root == null && config.softwareComponents.size == 1) {
+            root =
+                config.softwareComponents[config.softwareComponents.keys.first()]?.let {
+                    CommonPath.commonPath(it)
+                }
+        }
+        if (root == null) {
+            log.warn("Could not determine source root for {}", config.softwareComponents)
+        }
+
+        val frontendConfiguration =
+            config.frontendConfigurations[JavaLanguageFrontend::class] as? JavaFrontendConfiguration
+                ?: JavaFrontendConfiguration()
+        // We sort the paths, so that components whose top-level is already part of the configured
+        // source roots share the same type solver, regardless of the order
+        val sourceRoots =
+            (listOfNotNull(root?.toPath()) + frontendConfiguration.sourceRoots).distinct().sorted()
+        val classpath = frontendConfiguration.classpath.distinct().sorted()
+
+        if (config.useParallelFrontends) {
+            return createTypeSolver(sourceRoots, classpath)
+        }
+
+        return typeSolvers.computeIfAbsent(sourceRoots to classpath) {
+            log.info(
+                "Creating type solver for {} source root(s) and {} jar(s)",
+                sourceRoots.size,
+                classpath.size,
+            )
+            createTypeSolver(sourceRoots, classpath)
+        }
+    }
+
+    private fun createTypeSolver(sourceRoots: List<Path>, classpath: List<Path>) =
+        CombinedTypeSolver().apply {
+            add(ReflectionTypeSolver())
+            sourceRoots.forEach { add(JavaParserTypeSolver(it)) }
+            classpath.forEach {
+                try {
+                    add(JarTypeSolver(it))
+                } catch (e: IOException) {
+                    log.warn("Could not add {} to the type solver: {}", it, e.message)
+                }
+            }
+        }
 
     override val qualifiers = listOf("final", "volatile")
     override val unknownTypeString = listOf("var")
@@ -123,7 +209,8 @@ open class JavaLanguage :
      * Applies Java's declaration modifiers to [declaration]. Java has genuine member access
      * control, so the access modifiers `public`/`protected`/`private` map onto the corresponding
      * [Visibility]. The `static` modifier marks a class-level (rather than per-instance) member
-     * when it appears on a record member ([ValueDeclaration.isStatic]).
+     * when it appears on a record member, including nested types, as well as a static import, which
+     * imports from a record rather than from a package ([Declaration.isStatic]).
      *
      * The subtle case is Java's access-control *default*: a member or a (top-level or nested) type
      * without any of `public`/`protected`/`private` is package-private. Therefore, once all present
@@ -138,8 +225,8 @@ open class JavaLanguage :
             PRIVATE in declaration.modifiers -> declaration.visibility = Visibility.PRIVATE
         }
 
-        if (STATIC in declaration.modifiers && scope is RecordScope) {
-            (declaration as? ValueDeclaration)?.isStatic = true
+        if (STATIC in declaration.modifiers && (scope is RecordScope || declaration is Import)) {
+            declaration.isStatic = true
         }
 
         if (

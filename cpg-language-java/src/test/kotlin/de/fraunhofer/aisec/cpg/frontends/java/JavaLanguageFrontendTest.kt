@@ -700,8 +700,12 @@ internal class JavaLanguageFrontendTest : BaseTest() {
             analyze(listOf(file1, file2), file1.parentFile.toPath(), true) {
                 it.registerLanguage<JavaLanguage>()
             }
-        val tu =
-            findByUniqueName(result.components.flatMap { it.translationUnits }, file1.toString())
+        // Now that JavaLanguageFrontend implements SupportsNewParse, TranslationManager parses
+        // this file via parse(content, path) with an absolutized path, and newTranslationUnit
+        // relativizes that against the configured topLevel (fix-328/) -- so the TU's name is just
+        // "Cat.java", not the original (possibly relative) File.toString(). Matching by file name
+        // works either way, since findByUniqueName matches on trailing name parts.
+        val tu = findByUniqueName(result.components.flatMap { it.translationUnits }, file1.name)
 
         with(result) {
             val namespace = tu.declarations<Namespace>(0)
@@ -937,9 +941,25 @@ internal class JavaLanguageFrontendTest : BaseTest() {
         val enum = result.records["Enums"] as Enumeration
         assertNotNull(enum)
 
-        assertNotNull(enum.imports["EnumsImport"])
-        assertNotNull(enum.staticImports["CONSTANT"])
-        assertNotNull(enum.staticImports["getConstant"])
+        // The imports (and static imports) of the file are resolved by the import resolver
+        val imports = enum.translationUnit?.imports
+        assertNotNull(imports)
+        val enumsImport = result.records["compiling.enums.EnumsImport"]
+        assertNotNull(enumsImport)
+        assertEquals(
+            enumsImport,
+            imports.single { it.symbol == "EnumsImport" }.importedSymbols["EnumsImport"]?.single(),
+        )
+        val constant = result.fields["compiling.enums.EnumsImport.CONSTANT"]
+        assertNotNull(constant)
+        assertEquals(
+            constant,
+            imports.single { it.symbol == "CONSTANT" }.importedSymbols["CONSTANT"]?.single(),
+        )
+        assertEquals(
+            result.methods["compiling.enums.EnumsImport.getConstant"],
+            imports.single { it.symbol == "getConstant" }.importedSymbols["getConstant"]?.single(),
+        )
 
         assertEquals(2, enum.entries.size)
 
