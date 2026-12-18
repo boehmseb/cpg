@@ -23,16 +23,24 @@
  *                    \______/ \__|       \______/
  *
  */
+@file:OptIn(
+    org.jetbrains.kotlin.config.CompilerConfiguration.Internals::class,
+    org.jetbrains.kotlin.config.MessageCollectorAccess::class,
+    org.jetbrains.kotlin.CoreEnvironmentDeprecation::class,
+    org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi::class,
+)
+
 package de.fraunhofer.aisec.cpg.frontends.kotlin
 
-import org.jetbrains.kotlin.cli.common.CLIConfigurationKeys
 import org.jetbrains.kotlin.cli.common.environment.setIdeaIoUseFallback
 import org.jetbrains.kotlin.cli.common.messages.MessageCollector
+import org.jetbrains.kotlin.cli.extensionsStorage
 import org.jetbrains.kotlin.cli.jvm.compiler.EnvironmentConfigFiles
 import org.jetbrains.kotlin.cli.jvm.compiler.KotlinCoreEnvironment
 import org.jetbrains.kotlin.com.intellij.openapi.Disposable
 import org.jetbrains.kotlin.com.intellij.openapi.project.Project
 import org.jetbrains.kotlin.com.intellij.openapi.util.Disposer
+import org.jetbrains.kotlin.compiler.plugin.CompilerPluginRegistrar
 import org.jetbrains.kotlin.config.CommonConfigurationKeys
 import org.jetbrains.kotlin.config.CompilerConfiguration
 import org.jetbrains.kotlin.psi.KtFile
@@ -74,7 +82,9 @@ object KotlinParserEnvironment {
         val configuration =
             CompilerConfiguration().apply {
                 put(CommonConfigurationKeys.MODULE_NAME, "cpg-kotlin")
-                put(CLIConfigurationKeys.MESSAGE_COLLECTOR_KEY, MessageCollector.NONE)
+                put(CommonConfigurationKeys.MESSAGE_COLLECTOR_KEY, MessageCollector.NONE)
+                // Required since Kotlin 2.4: the PSI setup queries compiler extensions from here.
+                extensionsStorage = CompilerPluginRegistrar.ExtensionStorage()
             }
 
         KotlinCoreEnvironment.createForProduction(
